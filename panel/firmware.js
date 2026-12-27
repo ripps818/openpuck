@@ -30,7 +30,14 @@ export function updateUf2UI(){
 //   - the boot-time apply orders its writes so an interruption leaves the board app-less (UF2 bootloader
 //     mass-storage recovery), never a crash-looping half image.
 const UF2_MAGIC0=0x0A324655, UF2_MAGIC1=0x9E5D5157, UF2_MAGIC_END=0x0AB16F30, UF2_FAMILY=0xADA52840;
-const APP_BASE=0x26000, FWUP_MAX_IMG=0x60000; // nRF52840 app base; staging cap (fw_update.h FWUP_MAX_IMG)
+// Application base: 0x26000 above S140 6.1.1 (SuperMini and most others), 0x27000 above the 7.3.0 the XIAO
+// nRF52840 ships with. An image only runs on a board with its base.
+const APP_BASE=0x26000, APP_BASE_XIAO=0x27000;
+const APP_END=0x86000; // end of the app region an update can fill (the firmware's RF journal starts here)
+const baseName=b=>b===APP_BASE_XIAO ? "XIAO nRF52840" : "SuperMini and other 0x26000 boards";
+// Payload byte 250; the dongle and pucks with older firmware don't report it and are all 0x26000.
+const puckAppBase=()=>!S.isDongle && S.lastP && S.lastP.length>250 && S.lastP[250]===APP_BASE_XIAO>>12
+  ? APP_BASE_XIAO : APP_BASE;
 // Extract the contiguous application image from a .uf2 (gaps filled with 0xFF, length padded to a word).
 // Throws on anything that is not an nRF52840 app-region UF2 — the firmware re-checks everything, but a bad
 // file should fail at pick time, not after a reboot.
@@ -48,10 +55,11 @@ function uf2ToImage(buf){
     blocks.push({addr,len,off}); lo=Math.min(lo,addr); hi=Math.max(hi,addr+len);
   }
   if(!blocks.length) throw new Error("UF2 contains no flash data");
-  if(lo!==APP_BASE) throw new Error("image base 0x"+lo.toString(16)+" is not the app region (0x26000) — not an OpenPuck app UF2");
-  if(hi-lo>FWUP_MAX_IMG) throw new Error("image is "+Math.round((hi-lo)/1024)+" KiB — over the 384 KiB staged-update cap; flash it via UF2 DFU + drag-and-drop");
+  if(lo!==APP_BASE && lo!==APP_BASE_XIAO) throw new Error("image base 0x"+lo.toString(16)+" is not the app region (0x26000 or 0x27000) — not an OpenPuck app UF2");
+  if(hi>APP_END) throw new Error("image is "+Math.round((hi-lo)/1024)+" KiB — over the "+(APP_END-lo)/1024+" KiB staged-update cap; flash it via UF2 DFU + drag-and-drop");
   const img=new Uint8Array((hi-lo+3)&~3).fill(0xFF); // firmware stages whole words
   for(const b of blocks) img.set(new Uint8Array(buf,b.off+32,b.len), b.addr-lo);
+  img.appBase=lo;
   return img;
 }
 // CRC32 (IEEE, reflected, init/xorout 0xFFFFFFFF) — must match crc32Step/crc32Flash in fw_update.cpp
@@ -72,7 +80,7 @@ function imagePanelUpdatable(image){
   return new TextDecoder("latin1").decode(image).includes("OPK-FWUP-v1");
 }
 const FWUP_ERR=["ok","command out of sequence","image too big for this puck's free flash","offset resync",
-  "staged bytes failed CRC verify","staged image has no valid vector table"];
+  "staged bytes failed CRC verify","staged image has no valid vector table","this image is built for a different board"];
 // Ack reader ([0xAB][5][status][nextOff u32 LE]). One persistent transferIn at a time: a wait that times out
 // leaves its read PENDING for the next wait — issuing a second concurrent read would silently eat the data
 // the first one eventually resolves with. If one read carries several acks (a retried command double-acks),
@@ -190,6 +198,7 @@ function verTriple(s){
 export function checkUpdateNotice(){
   const el=$("#updAvail");
   if(!fwupEnabled()){ el.classList.add("hide"); return; }
+  if(relCache && relListBase!==puckAppBase()) renderReleases(); // another kind of board connected
   const inst=verTriple(blobBuildId(S.lastP));
   const rel=(relCache||[]).find(r=>!r.prerelease && relAsset(r,"standard"));
   const latest=rel ? verTriple(rel.tag_name) : null;
@@ -280,6 +289,8 @@ async function runUpdate(title, confirmText, getImage){
   const t0=Date.now(), oldBuild=blobBuildId(S.lastP);
   try{
     const image=await getImage();
+    if(image.appBase!==puckAppBase())
+      throw new Error("this image is for "+baseName(image.appBase)+", but the connected puck is "+baseName(puckAppBase()));
     if(!imagePanelUpdatable(image) &&
        !confirm("⚠ DOWNGRADE WARNING\n\nThis image predates panel updates (releases up to 0.9.6 do). It will "
         +"flash fine, but the puck it leaves behind CANNOT be updated from this panel — getting off it again "
@@ -379,8 +390,9 @@ async function downloadAsset(asset){
   for(const p of parts){ buf.set(p,o); o+=p.length; }
   return uf2ToImage(buf.buffer);
 }
-// variant: "standard", "factory-reset" or "debug" (the asset name's suffix)
-function relAsset(rel,suffix){
+// variant: "standard", "factory-reset" or "debug" (the asset name's suffix, plus "-xiao" for a connected XIAO)
+function relAsset(rel,variant){
+  const suffix=variant+(puckAppBase()===APP_BASE_XIAO ? "-xiao" : "");
   return rel.assets.find(a=>a.name==="OpenPuck-"+rel.tag_name+"-"+suffix+".uf2")
       || rel.assets.find(a=>new RegExp("^OpenPuck-.*-"+suffix+"\\.uf2$").test(a.name)) || null;
 }
@@ -414,8 +426,10 @@ function relNotesHtml(md){
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g,
              (m,pre,u)=>pre+'<a href="'+u+'" target="_blank" rel="noopener">'+u+"</a>");
 }
+let relListBase=APP_BASE; // the application base the shown list was made for
 function renderReleases(){
   const list=$("#relList");
+  relListBase=puckAppBase();
   list.textContent="";
   let shown=0;
   for(const rel of relCache){
@@ -476,7 +490,7 @@ function renderReleases(){
     }
     list.appendChild(item);
   }
-  if(!shown) list.textContent="no releases with OpenPuck .uf2 assets found";
+  if(!shown) list.textContent="no releases with OpenPuck .uf2 files for this board found";
 }
 export async function loadReleases(force){
   if(relCache && !force) return;

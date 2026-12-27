@@ -37,6 +37,8 @@ enum {
 	FWUP_ERR_CRC = 4, // staged bytes don't match the announced CRC32
 	FWUP_ERR_VECTOR =
 		5, // staged image doesn't start with a plausible Cortex-M vector table
+	FWUP_ERR_BOARD =
+		6, // staged image is linked for a board with another application base
 };
 
 uint8_t fwupBegin(

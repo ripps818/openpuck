@@ -129,8 +129,9 @@ static bool boardCommand(uint8_t op)
 //                 (HAP_* in config.h: grip limiter knee, haptic style, trackpad click strength, movement-tick
 //                 spacing and strength), WebUSB field 120 + 4 * setting + type; p[205] / p[209] stay the DualSense's style and
 //                 the active type's knee for older panels; p[248 + type] Quick Access + Select target per type, WebUSB
-//                 field 152 + type]
-#define WB_PAYLEN 250
+//                 field 152 + type; p[252] application base address >> 12 (0x26, or 0x27 on the XIAO nRF52840), so
+//                 the panel picks images linked for this board]
+#define WB_PAYLEN 251
 // The blob send is drop-on-full (never blocks loop), so the vendor TX FIFO MUST be able to hold a whole blob
 // -- otherwise tud_vendor_write_available() never reaches the frame size and EVERY frame is dropped (blank
 // panel / stale mappings). The Makefile sets -DCFG_TUD_VENDOR_TX_BUFSIZE=256; guard it here so a build without
@@ -407,6 +408,7 @@ static void webusbSendBlob()
 			p[216 + 4 * k + et] = g_typeHaptic[k][et];
 		p[248 + et] = g_typeQamSelect[et];
 	}
+	p[252] = OPK_APP_BASE >> 12;
 	// CRITICAL: usb_web.write() SPINS (`while (remain && _connected) yield();`) until the IN FIFO drains or the
 	// panel disconnects. If the panel holds the WebUSB interface open but stops reading its IN endpoint -- a
 	// backgrounded tab, or the host briefly not servicing transferIn under load -- the FIFO never empties and

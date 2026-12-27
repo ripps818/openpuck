@@ -82,9 +82,11 @@ static const char *const REASON_STR[RR_COUNT] = {
 	"HARDFAULT", "reboot",	 "soft reset", "wake-from-off",
 };
 
-// Physical hardware UART debug path (UARTE1 on P0.17 TXD / P0.20 RXD, 115200 8N1).
+// Physical hardware UART debug path (UARTE1, 115200 8N1).
+#ifndef UART_TX_PIN
 #define UART_TX_PIN NRF_GPIO_PIN_MAP(0, 17)
 #define UART_RX_PIN NRF_GPIO_PIN_MAP(0, 20)
+#endif
 
 void uartDebugInit(void)
 {
@@ -92,8 +94,8 @@ void uartDebugInit(void)
 	nrf_gpio_pin_set(UART_TX_PIN);
 	nrf_gpio_cfg_input(UART_RX_PIN, NRF_GPIO_PIN_NOPULL);
 
-	NRF_UARTE1->PSEL.TXD = 17;
-	NRF_UARTE1->PSEL.RXD = 20;
+	NRF_UARTE1->PSEL.TXD = UART_TX_PIN;
+	NRF_UARTE1->PSEL.RXD = UART_RX_PIN;
 	NRF_UARTE1->PSEL.CTS = 0xFFFFFFFF;
 	NRF_UARTE1->PSEL.RTS = 0xFFFFFFFF;
 	NRF_UARTE1->BAUDRATE = UARTE_BAUDRATE_BAUDRATE_Baud115200;

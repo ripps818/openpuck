@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - 'OpenPuck/**'
+      - 'boards/**'
       - 'ReversePuckFirmware/**'
       - 'puck_sniffer/**'
       - 'pairtui/**'
@@ -108,6 +109,9 @@ jobs:
         run: |
           mkdir -p build/openpuck build/cache/openpuck
           make build BUILD_PATH=build/cache/openpuck OUTPUT_DIR=build/openpuck
+
+      - name: Compile XIAO nRF52840 build
+        run: make build-xiao
 
       # the debug image has to keep building, or the next bug report finds it broken
       - name: Compile debug build

@@ -11,6 +11,7 @@ on:
       - main
     paths:
       - 'OpenPuck/**'
+      - 'boards/**'
       - 'Makefile'
       - 'gen_version.sh'
       - 'gen_uf2.sh'
@@ -57,7 +58,7 @@ jobs:
           fi
           FILES="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
           echo "$FILES"
-          if echo "$FILES" | grep -Eq '^(OpenPuck/|Makefile$|gen_version\.sh$|gen_uf2\.sh$)'; then
+          if echo "$FILES" | grep -Eq '^(OpenPuck/|boards/|Makefile$|gen_version\.sh$|gen_uf2\.sh$)'; then
             echo "firmware=true" >> "$GITHUB_OUTPUT"
           else
             echo "firmware=false" >> "$GITHUB_OUTPUT"
@@ -130,6 +131,25 @@ jobs:
           make build-debug BUILD_PATH=build/cache/openpuck-debug OUTPUT_DIR=build/openpuck-debug
           ./gen_uf2.sh build/openpuck-debug/OpenPuck.ino.hex build/openpuck-debug/OpenPuck.ino.uf2
 
+      - name: Compile XIAO nRF52840 builds
+        run: |
+          make uf2-xiao
+          make uf2-xiao EXTRA_FLAGS="-DOPK_FACTORY_RESET=1" \
+            BUILD_PATH=build/cache/openpuck-xiao-recovery OUTPUT_DIR=build/openpuck-xiao-recovery
+
+      - name: Check each image's flash address
+        # An image linked for the other board's bootloader looks fine until it is flashed and doesn't boot.
+        run: |
+          python3 - <<'PY'
+          import struct
+          for build, want in (("openpuck", 0x26000), ("openpuck-recovery", 0x26000), ("openpuck-debug", 0x26000),
+                              ("openpuck-xiao", 0x27000), ("openpuck-xiao-recovery", 0x27000)):
+              d = open(f"build/{build}/OpenPuck.ino.uf2", "rb").read()
+              base = min(struct.unpack_from("<I", d, o + 12)[0] for o in range(0, len(d), 512))
+              print(f"{build}: {base:#x}")
+              assert base == want, f"{build} starts at {base:#x}, expected {want:#x}"
+          PY
+
       - name: Collect artifacts
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -140,6 +160,8 @@ jobs:
             cp "build/openpuck/OpenPuck.ino.$ext" "release_assets/OpenPuck-${VERSION}-standard.$ext"
             cp "build/openpuck-recovery/OpenPuck.ino.$ext" "release_assets/OpenPuck-${VERSION}-factory-reset.$ext"
             cp "build/openpuck-debug/OpenPuck.ino.$ext" "release_assets/OpenPuck-${VERSION}-debug.$ext"
+            cp "build/openpuck-xiao/OpenPuck.ino.$ext" "release_assets/OpenPuck-${VERSION}-standard-xiao.$ext"
+            cp "build/openpuck-xiao-recovery/OpenPuck.ino.$ext" "release_assets/OpenPuck-${VERSION}-factory-reset-xiao.$ext"
           done
           ls -la release_assets
 
@@ -162,6 +184,7 @@ jobs:
           - \`OpenPuck-${VERSION}-standard.uf2\`: drag onto the UF2BOOT drive
           - \`OpenPuck-${VERSION}-factory-reset.uf2\`: wipes all settings and the controller pairing on first boot
           - \`OpenPuck-${VERSION}-debug.uf2\`: for bug reports. Adds the panel's Capture view, a feature-command serial log and loop timing; uses 25 KB more RAM
+          - \`OpenPuck-${VERSION}-standard-xiao.uf2\` and \`-factory-reset-xiao.uf2\`: the same for the Seeed XIAO nRF52840. The other files don't run on it, and these run only on it
           - \`.hex\` files for direct flashing"
 
       - name: Mirror UF2s to the firmware branch
@@ -183,7 +206,7 @@ jobs:
             git clone --depth 1 --branch firmware "$REPO" "$OLD/repo"
             cp "$OLD"/repo/OpenPuck-*.uf2 "$NEW"/ 2>/dev/null || true
           fi
-          cp release_assets/OpenPuck-"${VERSION}"-standard.uf2 release_assets/OpenPuck-"${VERSION}"-factory-reset.uf2 release_assets/OpenPuck-"${VERSION}"-debug.uf2 "$NEW"/
+          cp release_assets/OpenPuck-"${VERSION}"-*.uf2 "$NEW"/
           KEEP="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=15" --jq '.[].assets[].name')"
           for f in "$NEW"/OpenPuck-*.uf2; do
             echo "$KEEP" | grep -qxF "$(basename "$f")" || rm -f "$f"
