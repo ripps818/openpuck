@@ -31,7 +31,7 @@ enum {
 	RR_COUNT,
 };
 
-// Physical hardware UART debug path (UARTE1 on P0.17 TXD / P0.20 RXD, 115200 8N1).
+// Physical hardware UART debug path (UARTE1, 115200 8N1; P0.17 TXD / P0.20 RXD unless board_config.h moves it).
 void uartDebugInit();
 void uartPuts(const char *s);
 void uartPrintf(const char *fmt, ...);

@@ -2,16 +2,17 @@
 // meta-page commit arms it; the next boot applies it from RAM. See fw_update.h for the protocol and the
 // corruption-safety invariant every step here preserves.
 #include "fw_update.h"
+#include "board_config.h"
 #include "rf_journal_layout.h"
 #include "fault_diag.h"
 #include <Arduino.h>
 #include <string.h>
 
-// nRF52840 flash map (Adafruit UF2 bootloader layout): MBR 0x0-0x1000, SoftDevice to 0x26000, app region
-// 0x26000-0xED000, internal LittleFS 0xED000-0xF4000, bootloader 0xF4000+, its settings page at 0xFF000.
+// nRF52840 flash map (Adafruit UF2 bootloader layout): MBR 0x0-0x1000, SoftDevice to OPK_APP_BASE, app region
+// from there to 0xED000, internal LittleFS 0xED000-0xF4000, bootloader 0xF4000+, its settings page at 0xFF000.
 // We manage the TOP of the app region: the meta/commit page at 0xEC000 and the staged image right below it,
 // growing downward. Nothing outside [APP_BASE, 0xED000) is ever written except FWUP_BL_SETTINGS (see apply).
-#define FWUP_APP_BASE 0x26000UL
+#define FWUP_APP_BASE OPK_APP_BASE
 #define FWUP_APP_END 0xED000UL
 #define FWUP_META 0xEC000UL
 // internal LittleFS (cfg.bin + bonds.bin) sits between the app region and the bootloader; wiped whole by the
@@ -21,11 +22,11 @@
 #define FWUP_BL_SETTINGS 0xFF000UL
 #define FWUP_PAGE 4096UL
 // The normal application ends immediately before the fixed RF-journal window.
-// The largest staged image starts at 0x8C000, leaving 16 KiB between the
-// journal end (0x88000) and staging. This keeps both update source and target
+// The largest staged image starts at 0x8C000 or above, leaving at least 16 KiB
+// between the journal end (0x88000) and staging. This keeps both update source and target
 // disjoint from learned RF history.
 #define FWUP_MAX_IMG (RF_CHANNEL_JOURNAL_BASE - FWUP_APP_BASE)
-static_assert(FWUP_MAX_IMG == 0x60000UL,
+static_assert(FWUP_APP_BASE + FWUP_MAX_IMG == 0x86000UL,
 	      "RF journal layout changed the WebUSB application cap");
 static_assert(RF_CHANNEL_JOURNAL_END <=
 		      ((FWUP_META - FWUP_MAX_IMG) & ~(FWUP_PAGE - 1UL)),
@@ -36,6 +37,16 @@ static_assert(RF_CHANNEL_JOURNAL_END <=
 // drag-and-drop -- the panel warns before letting that happen. Bump the suffix only on a breaking protocol
 // change (the panel searches for this exact value). The asm reference below keeps it through --gc-sections.
 static const char FWUP_TAG[] = "OPK-FWUP-v1";
+
+// Application-base tag, searched for in a staged image before it is armed: an image linked for the other base
+// passes every other check and then never boots. Aligned so the search can step in words. The search uses this
+// one copy for both the prefix and the full tag, so an image never holds a second match.
+#if defined(OPK_BOARD_XIAO_NRF52840)
+alignas(4) static const char BASE_TAG[] = "OPK-APPBASE-27000";
+#else
+alignas(4) static const char BASE_TAG[] = "OPK-APPBASE-26000";
+#endif
+#define BASE_TAG_PREFIX_LEN 12
 
 #define FWUP_META_MAGIC 0x32465055UL // "UPF2"
 // Full-board-wipe arm marker, written to the meta page instead of a FwupMeta. Distinct magic + its bitwise
@@ -185,6 +196,27 @@ uint8_t fwupChunk(uint32_t off, const uint8_t *d, uint8_t len)
 	return FWUP_OK;
 }
 
+static bool flashMatches(uint32_t addr, const char *s, uint32_t n)
+{
+	const volatile char *p = (const volatile char *)addr;
+	while (n--)
+		if (*p++ != *s++)
+			return false;
+	return true;
+}
+
+// Images from before the tag are all linked for 0x26000, so only a board with that base takes an untagged one.
+static bool imageFitsBoard(uint32_t imgAddr, uint32_t size)
+{
+	const uint32_t tagLen = sizeof BASE_TAG;
+	for (uint32_t off = 0; off + tagLen <= size; off += 4) {
+		uint32_t a = imgAddr + off;
+		if (flashMatches(a, BASE_TAG, BASE_TAG_PREFIX_LEN))
+			return flashMatches(a, BASE_TAG, tagLen);
+	}
+	return OPK_APP_BASE == 0x26000UL;
+}
+
 uint8_t fwupEnd(void)
 {
 	if (!s_active) {
@@ -205,6 +237,8 @@ uint8_t fwupEnd(void)
 		return FWUP_ERR_CRC;
 	if (!vectorsPlausible(s_base, s_size))
 		return FWUP_ERR_VECTOR;
+	if (!imageFitsBoard(s_base, s_size))
+		return FWUP_ERR_BOARD;
 	// COMMIT: this meta page write is the single arming action of the whole protocol
 	FwupMeta m = { FWUP_META_MAGIC, s_size, s_crc, s_base, 0 };
 	m.metaCrc = ~crc32Step(0xFFFFFFFFUL, (const uint8_t *)&m, 16);

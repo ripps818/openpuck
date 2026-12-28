@@ -152,6 +152,34 @@ build; use the physical Open DFU workflow above instead. The panel's factory
 erase (§6, filesystem-only) and the serial `ERASE-ALL` console command work
 normally.
 
+### 4b. Seeed XIAO nRF52840
+
+The XIAO nRF52840 and XIAO nRF52840 Sense need their own image. Their factory bootloader ships with S140 7.3.0,
+so the application starts at `0x27000` instead of `0x26000`; the rest of the flash layout is the same.
+
+```bash
+./gen_version.sh
+make uf2-xiao                                      # build/openpuck-xiao/OpenPuck.ino.uf2
+make uf2-xiao EXTRA_FLAGS="-DOPK_FACTORY_RESET=1"  # the recovery image (§6)
+```
+
+Double-tap the reset button and copy the `.uf2` to the drive that appears (§5b). The nightly and promoted releases
+carry the same images as `-standard-xiao.uf2` and `-factory-reset-xiao.uf2`. Flashing another board's image leaves
+the XIAO without a working application, not bricked: double-tap reset again and copy the right one.
+
+Differences from the default build (`board_config.h`):
+
+- The status LED is the blue user LED (P0.06, active-low).
+- The cold-boot switch output (`OPK_PWR_SWITCH`) is pad D5 (P0.05).
+- The debug UART is pads D6 (TX) and D7 (RX).
+
+The Adafruit core also drives D9 (P1.14) high and D10 (P1.15) low at boot. Keep that in mind when wiring to them.
+
+`make flash` and `make deploy` are for the default build; use the `.uf2` or the WebUSB panel for the XIAO.
+
+The build method follows safijari/openpuck pull requests #362 (joshuata), #221 (TheFilipcom4607) and #219
+(NightHammer1000).
+
 ## 5. Upload the firmware
 
 The quickest path is `make`. The serial port is a **required argument** (find it with `arduino-cli board list`):
@@ -255,8 +283,8 @@ reboot copies staged→app from RAM (~5 s dark) and comes back up on the new fir
 > title, and the pre-release checkbox therefore survive the artifact build that follows publishing.
 
 > **Fork builds (ripps818/openpuck):** `.github/workflows/nightly.yml` builds every push to `main` with the
-> version `ripps-<8-digit commit hash>` and replaces the single `nightly` pre-release with it (standard and
-> factory-reset `.uf2` / `.hex`). To keep a nightly, run **Promote nightly** (`promote-nightly.yml`) from the
+> version `ripps-<8-digit commit hash>` and replaces the single `nightly` pre-release with it (standard,
+> factory-reset and debug `.uf2` / `.hex`, plus standard and factory-reset for the XIAO nRF52840). To keep a nightly, run **Promote nightly** (`promote-nightly.yml`) from the
 > Actions tab: it publishes the nightly's files unchanged as a release tagged with their version, with the
 > commits since the previous release as notes unless you type your own. The panel's **Firmware build** field shows the first 12 characters
 > (`ripps-` plus 6 hash digits). The nightly workflow also mirrors the `.uf2`s of the newest 15 releases (nightly included) onto the `firmware`

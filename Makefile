@@ -49,6 +49,8 @@ EXTRA_FLAGS ?=
 # serial string, and the Adafruit core always sets iSerialNumber.
 # xTaskCreate is wrapped to give the core's "usbd" task a bigger stack than its hard-coded 800 B (usb_tx.cpp).
 RF_JOURNAL_BASE ?= 0x86000
+# Extra arduino-cli properties for a board the FQBN alone doesn't describe (build-xiao).
+BOARD_PROPS ?=
 OPENPUCK_LINK_FLAGS ?= -Wl,--wrap=tud_vendor_control_xfer_cb -Wl,--wrap=tud_descriptor_device_cb -Wl,--wrap=xTaskCreate -Wl,--section-start=.rf_journal_guard=$(RF_JOURNAL_BASE)
 # Size over speed. The core's default -Ofast (with its raised inline limit) made the image ~100 KB larger, and a
 # WebUSB update caps the app at 384 KB (FWUP_MAX_IMG in fw_update.cpp). -ffast-math keeps the float semantics
@@ -76,7 +78,7 @@ UF2_OUTPUT_DIR ?= build/openpuck
 # (No auto-detect -- uploading to a guessed serial port risks writing to the wrong device. List with
 # `arduino-cli board list`.) FLASH_PORT = whatever goal isn't one of our real targets; the catch-all rule at
 # the bottom swallows it so make doesn't try to build the port path as a target.
-FLASH_PORT := $(filter-out format format-check check panel panel-check glyphs build build-raytac \
+FLASH_PORT := $(filter-out format format-check check panel panel-check glyphs build build-xiao uf2-xiao build-raytac \
 	package-raytac flash-raytac deploy-raytac provision-raytac-softdevice \
 	build-recovery build-debug reversepuck reversepuck-flash reversepuck-deploy flash deploy,$(MAKECMDGOALS))
 UPLOAD = arduino-cli upload -b $(FQBN) -p "$(FLASH_PORT)" OpenPuck
@@ -87,7 +89,7 @@ UPLOAD = arduino-cli upload -b $(FQBN) -p "$(FLASH_PORT)" OpenPuck
 RP_USB_FLAGS = -DNRF52840_XXAA {build.flags.usb} -DCFG_TUD_TASK_QUEUE_SZ=$(CFG_TUD_TASK_QUEUE_SZ) -DCFG_TUD_VENDOR_TX_BUFSIZE=$(CFG_TUD_VENDOR_TX_BUFSIZE) $(EXTRA_FLAGS)
 RP_UPLOAD = arduino-cli upload -b $(FQBN) -p "$(FLASH_PORT)" ReversePuckFirmware
 
-.PHONY: format format-check check panel panel-check build build-raytac uf2 package-raytac \
+.PHONY: format format-check check panel panel-check build build-xiao uf2-xiao build-raytac uf2 package-raytac \
 	flash-raytac deploy-raytac provision-raytac-softdevice build-recovery build-debug \
 	reversepuck reversepuck-flash reversepuck-deploy flash deploy \
 	install-wireplumber uninstall-wireplumber
@@ -95,7 +97,23 @@ RP_UPLOAD = arduino-cli upload -b $(FQBN) -p "$(FLASH_PORT)" ReversePuckFirmware
 ## Compile the firmware with the required USB flags baked in. Override CFG_TUD_HID / CFG_TUD_TASK_QUEUE_SZ /
 ## EXTRA_FLAGS / FQBN as make variables if needed.
 build:
-	arduino-cli compile -b $(FQBN) $(_PATH_FLAGS) --build-property "build.extra_flags=$(USB_EXTRA_FLAGS)" --build-property "compiler.c.elf.extra_flags=$(OPENPUCK_LINK_FLAGS)" $(OPT_PROPS) OpenPuck
+	arduino-cli compile -b $(FQBN) $(_PATH_FLAGS) --build-property "build.extra_flags=$(USB_EXTRA_FLAGS)" --build-property "compiler.c.elf.extra_flags=$(OPENPUCK_LINK_FLAGS)" $(OPT_PROPS) $(BOARD_PROPS) OpenPuck
+
+## Build for the Seeed XIAO nRF52840 (Sense included) with its factory bootloader. That one ships S140 7.3.0,
+## so the application starts at 0x27000 instead of 0x26000: this image and the default one don't run on each
+## other's boards. The sketch still uses the Feather core's pin map; board_config.h moves the pins that differ.
+XIAO_PROPS = --build-property "build.ldscript=$(CURDIR)/boards/nrf52840_s140_v7.ld" \
+	--build-property "build.sd_version=7.3.0" --build-property "build.sd_fwid=0x0123"
+XIAO_BUILD_PATH = $(or $(BUILD_PATH),build/cache/openpuck-xiao)
+XIAO_OUTPUT_DIR = $(or $(OUTPUT_DIR),build/openpuck-xiao)
+build-xiao:
+	$(MAKE) build BUILD_PATH=$(XIAO_BUILD_PATH) OUTPUT_DIR=$(XIAO_OUTPUT_DIR) \
+		EXTRA_FLAGS="$(EXTRA_FLAGS) -DOPK_BOARD_XIAO_NRF52840=1" BOARD_PROPS='$(XIAO_PROPS)'
+
+## `build-xiao` plus the drag-and-drop .uf2 (build/openpuck-xiao/OpenPuck.ino.uf2 by default). Recovery image:
+##   make uf2-xiao EXTRA_FLAGS="-DOPK_FACTORY_RESET=1"
+uf2-xiao: build-xiao
+	./gen_uf2.sh $(XIAO_OUTPUT_DIR)/OpenPuck.ino.hex $(XIAO_OUTPUT_DIR)/OpenPuck.ino.uf2
 
 ## Build for the Raytac MDBT50Q-CX-40 without replacing its Open DFU bootloader.
 ## Like `build`, this does NOT run gen_version.sh -- run it yourself first if you want version provenance

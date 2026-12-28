@@ -17,6 +17,7 @@
 // clone. The SuperMini's user LED is P0.15 (= D24 in the Feather pin map -- SPI MISO, unused here).
 // Override the pins/polarity below if your board differs.
 #pragma once
+#include "board_config.h"
 #include <stdint.h>
 
 #ifndef WAKE_LED_PIN_A

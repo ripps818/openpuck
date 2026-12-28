@@ -574,6 +574,11 @@ Messages:
     noise in a quiet track stays quiet. The grips play down to ~0.5% of full scale in proportion (IMU), but a
     hand barely feels a few percent. Firmware before it sends a shorter status blob (no `p[236..239]`).
 
+    Status blob `p[252]` (payload byte 250) is the application's flash base address `>> 12`: `0x27` on the XIAO
+    nRF52840, `0x26` on every other board. The panel offers and accepts only images linked for that base. Firmware
+    before it sends a shorter status blob and is always `0x26`. The firmware also checks a staged image itself and
+    answers END (`0x22`) with status `6` if it is linked for the other base.
+
     Quick Access + Select target, per controller type: field `152 + type` (0-20, a remap target code, `0` none, `18`
     the Switch's Capture button) and status blob `p[248 + type]` (payload byte `246 + type`). Default `0` for every
     type. The chord acts whenever the active type has a target, with no other switch; bit 4 of the shortcut flags

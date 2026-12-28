@@ -24,7 +24,8 @@ load += cfg_c[cfg_c.index('\tfor (uint8_t et = 0; et < ET_COUNT; et++) {\n\t\tif
 field = web[web.index('\t\t\t\tif (f >= 120 && f < 120 + 4 * HAP_COUNT) {'):web.index('\t\t\t\t// fields 190..229 were')]
 blob = web[web.index('\tfor (uint8_t et = 0; et < ET_COUNT; et++) {\n\t\tp[212 + et]'):web.index('\t// CRITICAL: usb_web.write()')]
 
-src = '''#include <cassert>
+src = '''#include "board_config.h"
+#include <cassert>
 #include <cstdint>
 #include <cstring>
 #define ET_XBOX 0
@@ -197,10 +198,11 @@ int main()
 	landed = 0xFF; assert(padTickCtrlDue(2, &landed) == PAD_CTRL_TAKE);
 
 	// the status blob carries the grid from byte 216, setting-major
-	uint8_t p[252]; memset(p, 0xEE, sizeof p);
+	uint8_t p[253]; memset(p, 0xEE, sizeof p);
 	for (int k = 0; k < HAP_COUNT; k++) for (int et = 0; et < ET_COUNT; et++) g_typeHaptic[k][et] = (uint8_t)(10 * k + et);
 	blobFill(p);
 	for (int k = 0; k < HAP_COUNT; k++) for (int et = 0; et < ET_COUNT; et++) assert(p[216 + 4 * k + et] == 10 * k + et);
+	assert(p[252] == 0x26); // the default board's application base
 	assert(p[247] == 73 && p[211] == 0xEE); // the last byte of the grid; the strength bytes below it are not part of it
 	// the Quick Access + Select targets follow the grid, one byte per type
 	for (int et = 0; et < ET_COUNT; et++) g_typeQamSelect[et] = (uint8_t)(5 + et);
@@ -212,6 +214,6 @@ int main()
 with tempfile.TemporaryDirectory() as td:
     f = Path(td)/'test.cpp'
     f.write_text(src)
-    subprocess.run(['g++', '-std=c++11', '-g', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined', str(f), '-o', td+'/test'], check=True)
+    subprocess.run(['g++', '-std=c++11', '-g', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined', '-I'+str(root/'OpenPuck'), str(f), '-o', td+'/test'], check=True)
     subprocess.run([td+'/test'], check=True, env={'ASAN_OPTIONS': 'detect_leaks=0'})
 print('Per-type haptic settings: defaults, limits, v29 migration, WebUSB fields and status blob tests passed')

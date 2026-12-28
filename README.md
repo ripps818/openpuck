@@ -143,6 +143,8 @@ and Steam + L4 ls Ctrl + Alt + Delete.
 
 The easiest way to install is to grab a uf2 file from the GitHub releases and drag and drop it onto the folder that the microcontroller mounts when in DFU mode. Fresh microcontrollers should already be in DFU mode and present like a flash drive. If they are not in DFU mode you'll need to short the RST and GND pints twice in quick succession. If you've already flashed openpuck you can update it straight from the [webusb configurator](https://ripps818.github.io/openpuck/)'s **Firmware update** tab: pick a version from the built-in releases list (with an optional factory-reset variant), or drag and drop a `.uf2` — the firmware is sent to the puck over the same WebUSB connection, verified on-device, and applied automatically on a reboot. A failed or interrupted transfer leaves the running firmware untouched, and even a power cut during the apply just leaves the puck in its UF2 bootloader (drag-and-drop recovery) — it can't end up half-flashed. The `UF2 DFU` button still reboots into the mass-storage bootloader for manual drag-and-drop.
 
+**Which file:** `-standard.uf2` is for the SuperMini / Nice!Nano and other Pro Micro style boards. The Seeed XIAO nRF52840 (and Sense) needs `-standard-xiao.uf2`: its bootloader starts the firmware at a different address, so neither file runs on the other board. If you flash the wrong one, double-tap reset and copy the right one. The configurator's firmware page picks the right file by itself once OpenPuck is running.
+
 **This fork's builds:** every push to `main` replaces the **nightly** pre-release on [this fork's releases page](https://github.com/ripps818/openpuck/releases). Builds that prove themselves are promoted to permanent releases tagged `ripps-<commit hash>`. Both come with standard and factory-reset `.uf2` files. The [configurator](https://ripps818.github.io/openpuck/)'s built-in releases list shows these builds and flashes them in-page; drag and drop works too. That page is the stable panel, matching the newest promoted release; [nightly.html](https://ripps818.github.io/openpuck/nightly.html) is the panel as of `main`, for trying the nightly firmware.
 
 See [build instructions document](./docs/BUILD_AND_DEPLOY.md) for  details on how to flash the MCU during development.
@@ -155,7 +157,7 @@ If you want to use the second slot for OpenPuck, you'll need to first turn the c
 Switching slots requires turning the controller off (Steam + Y if steam is running, Steam + Y held for 2 seconds if Steam isn't running or if you're in a different mode, or just hold the Steam button for an eternity until the controller shuts off) and then you hold RB for slot 1 and LB for slot 2 while holding A and Steam to turn the controller back on.
 
 # Status LED
-The onboard user LED (P0.15 / Pin 24 on the SuperMini) indicates connection and pairing state:
+The onboard user LED (P0.15 / Pin 24 on the SuperMini, blue on the XIAO nRF52840) indicates connection and pairing state:
 
 - **Solid ON**: Connected to controller.
 - **Fast blink (5 Hz)**: Scanning, pairing, or connecting.
