@@ -1,0 +1,44 @@
+{
+ "OpenPuck-ripps-5f17c1dc-factory-reset.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-5f17c1dc-standard.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-67a69837-debug.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-67a69837-factory-reset-xiao.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-67a69837-factory-reset.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-67a69837-standard-xiao.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-67a69837-standard.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-6c99e696-factory-reset.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-6c99e696-standard.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-7d8bbc97-factory-reset.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-7d8bbc97-standard.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-e7fb3d5a-debug.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-e7fb3d5a-factory-reset.uf2": {
+  "panelUpdate": true
+ },
+ "OpenPuck-ripps-e7fb3d5a-standard.uf2": {
+  "panelUpdate": true
+ }
+}
